@@ -1,0 +1,15 @@
+# Nearbikes for Wear OS
+
+A Wear OS tile that shows live Capital Bikeshare e-bike (⚡) and classic bike (🚲) counts at up to 5 favorite stations. Data comes from the public [GBFS feed](https://gbfs.lyft.com/gbfs/2.3/dca-cabi/en/gbfs.json). It refreshes about every 10 minutes; tap the tile to refresh now.
+
+Favorites are picked on the watch and stored only there: open the **Nearbikes** app, then tap stations to star them (nearest first if location is allowed). Tap **Favorites ›** on the tile to change them.
+
+## Build
+
+Every push builds a debug APK with GitHub Actions (see the run's *Artifacts*). Locally: `gradle :app:assembleDebug` with the Android SDK installed.
+
+## Install on a watch
+
+1. On the watch: Settings › System › About › Versions, tap *Build number* 7 times. Then Settings › Developer options: turn on *ADB debugging* and *Wireless debugging*.
+2. Sideload `app-debug.apk` with `adb connect <ip:port>` then `adb install app-debug.apk`, or from your phone with a sideloading app such as Wear Installer 2.
+3. Long-press the watch face's tiles area (swipe left from the face, then press and hold a tile) and add **Favorite stations**.
