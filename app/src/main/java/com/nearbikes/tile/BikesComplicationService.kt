@@ -4,11 +4,9 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Icon
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
-import androidx.wear.watchface.complications.data.MonochromaticImage
 import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
@@ -18,8 +16,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Complication: e-bikes at your nearest favorite station that has any, and the walk to it.
- * Short: ⚡ 3 / "4m". Long: "⚡3 · Station name" / "4 min walk · 5 classic".
+ * Complication: e-bikes and classic bikes at your nearest favorite station.
+ * Short: "⚡0 🚲5". Long: "⚡0 🚲5 · Station name", with the walk as its title.
  */
 class BikesComplicationService : SuspendingComplicationDataSourceService() {
 
@@ -30,7 +28,7 @@ class BikesComplicationService : SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val list = withContext(Dispatchers.IO) { try { Live.favorites(this@BikesComplicationService, Here.get(this@BikesComplicationService)) } catch (e: Exception) { null } }
-        val pick = list?.firstOrNull { it.open && it.e > 0 } ?: list?.firstOrNull()
+        val pick = list?.firstOrNull()   // nearest favorite (list is sorted by distance when there's a location)
         return build(request.complicationType, pick, tap(pick))
     }
 
@@ -47,18 +45,14 @@ class BikesComplicationService : SuspendingComplicationDataSourceService() {
     private fun t(s: String) = PlainComplicationText.Builder(s).build()
 
     private fun build(type: ComplicationType, s: Station?, tap: PendingIntent?): ComplicationData? {
-        val bolt = MonochromaticImage.Builder(Icon.createWithResource(this, R.drawable.ic_bolt)).build()
-        val count = s?.let { if (it.open) it.e.toString() else "–" } ?: "–"
-        val walk = s?.walkMin
-        val says = if (s == null) "No favorite stations" else "${s.e} e-bikes at ${s.name}" + (walk?.let { ", $it minute walk" } ?: "")
+        val counts = when { s == null -> "–"; !s.open -> "Closed"; else -> "⚡${s.e} 🚲${s.c}" }
+        val walk = s?.walkMin?.takeIf { it <= 45 }
+        val says = if (s == null) "No favorite stations" else "${s.name}: ${s.e} e-bikes, ${s.c} classic bikes" + (walk?.let { ", $it minute walk" } ?: "")
         return when (type) {
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(t(count), t(says))
-                .setMonochromaticImage(bolt)
-                .apply { walk?.let { setTitle(t("${it}m")) } }
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(t(counts), t(says))
                 .setTapAction(tap).build()
-            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(t(if (s == null) "Pick favorites" else "⚡$count · ${s.name}"), t(says))
-                .setMonochromaticImage(bolt)
-                .apply { if (s != null) setTitle(t((walk?.let { "$it min walk · " } ?: "") + "${s.c} classic")) }
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(t(if (s == null) "Pick favorites" else "$counts · ${s.name}"), t(says))
+                .apply { walk?.let { setTitle(t("$it min walk")) } }
                 .setTapAction(tap).build()
             else -> null
         }

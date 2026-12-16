@@ -88,7 +88,7 @@ class DetailActivity : Activity() {
         body.addView(pill("Walk there") { walkThere(s) })
 
         if (!s.open || s.e == 0) {
-            body.addView(label(if (near.isEmpty()) "No e-bikes within 2 km" else "E-bikes nearby", 13f, SOFT).apply { setPadding(0, px(18), 0, px(6)) })
+            body.addView(label(if (near.isEmpty()) "No e-bikes within 800 m of it" else "E-bikes near this station", 13f, SOFT).apply { setPadding(0, px(18), 0, px(6)) })
             near.forEach { n ->
                 body.addView(row(n).apply {
                     setOnClickListener { startActivity(Intent(this@DetailActivity, DetailActivity::class.java).putExtra(EXTRA_ID, n.id)) }
@@ -100,7 +100,7 @@ class DetailActivity : Activity() {
     private fun walk(s: Station): String? {
         val m = s.metres ?: return null
         val dist = if (m < 1000) "${(m / 10).toInt() * 10} m" else "%.1f km".format(m / 1000)
-        return "About ${s.walkMin} min walk · $dist"
+        return if ((s.walkMin ?: 0) > 45) "$dist away" else "About ${s.walkMin} min walk · $dist"
     }
 
     private fun row(n: Station): View = LinearLayout(this).apply {
@@ -109,7 +109,7 @@ class DetailActivity : Activity() {
         background = GradientDrawable().apply { setColor(CHIP); cornerRadius = px(22).toFloat() }
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) }
         addView(label(n.name, 14f, Color.WHITE, center = false).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-        addView(label("⚡ ${n.e}  ·  ${n.c} classic" + (n.walkMin?.let { "  ·  $it min" } ?: ""), 13f, ACCENT, center = false))
+        addView(label("⚡ ${n.e}  ·  ${n.c} classic" + (n.walkMin?.takeIf { it <= 45 }?.let { "  ·  $it min" } ?: ""), 13f, ACCENT, center = false))
     }
 
     private fun walkThere(s: Station) {

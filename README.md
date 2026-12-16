@@ -16,6 +16,6 @@ Every push to main builds a debug APK with GitHub Actions and publishes it as th
 
 ## Station details and complication
 
-Tap a station on the tile to see its counts, open docks and an estimated walk (straight-line distance × 1.3 at 80 m/min). **Walk there** hands off to Google Maps. When the station has no e-bikes, the screen lists the closest other stations that do.
+Tap a station on the tile to see its counts, open docks and an estimated walk (straight-line distance × 1.3 at 80 m/min). **Walk there** hands off to Google Maps. When the station has no e-bikes, the screen lists other stations within 800 m of it that do.
 
-The **E-bikes nearby** complication shows e-bikes at your nearest favorite station that has any, plus the walk in minutes. Add it from your watch face's edit screen.
+The **E-bikes nearby** complication shows e-bikes and classic bikes at your nearest favorite station (long version adds the name and walk time). Add it from your watch face's edit screen.

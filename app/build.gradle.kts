@@ -10,8 +10,8 @@ android {
         applicationId = "com.nearbikes.tile"
         minSdk = 30
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.5"
+        versionCode = 7
+        versionName = "1.6"
     }
     // One fixed debug key, so each build installs over the last one and keeps your favorites.
     // It is a debug key on purpose: it only matters to watches with debugging turned on.

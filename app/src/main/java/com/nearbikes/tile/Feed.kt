@@ -107,11 +107,11 @@ object Live {
             live[sid]?.let { station(sid, Feed.short(o.optString("name")), o.optDouble("lat"), o.optDouble("lon"), it, me) }
         }
         val s = all.firstOrNull { it.id == id } ?: return null to emptyList()
-        // "Nearby" means near the station you were heading to, or near you if we know where you are.
-        val from = me ?: Location("station").apply { latitude = s.lat; longitude = s.lon }
+        // Backups are near the station you picked (that's where you were headed), within a short walk of it.
+        val at = Location("station").apply { latitude = s.lat; longitude = s.lon }
         val near = all.filter { it.id != id && it.open && it.e > 0 }
-            .map { it to metres(from, it.lat, it.lon)!! }
-            .filter { it.second < 2000 }
+            .map { it to metres(at, it.lat, it.lon)!! }
+            .filter { it.second < 800 }
             .sortedBy { it.second }.take(alternates).map { it.first }
         return s to near
     }
