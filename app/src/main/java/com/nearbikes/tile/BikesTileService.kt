@@ -36,11 +36,13 @@ private const val INK = 0xFFFFFFFF.toInt()
 private const val SOFT = 0xFFDCCFCC.toInt()
 private const val ACCENT = 0xFFFFB59A.toInt()   // brick accent, dark-mode tone
 private const val TRACK = 0xFF6E5A55.toInt()
+private const val SHOW = 5   // rows on the tile
 
-data class Fav(val id: String, val name: String)
+data class Fav(val id: String, val name: String, val lat: Double = Double.NaN, val lon: Double = Double.NaN)
 data class Station(val name: String, val e: Int, val c: Int, val open: Boolean)
 
 class BikesTileService : TileService() {
+    @Volatile private var nearMe = false
 
     override fun onTileRequest(req: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         SuspendToFutureAdapter.launchFuture {
@@ -61,8 +63,14 @@ class BikesTileService : TileService() {
     // ---------- data ----------
 
     private suspend fun load(ctx: Context): List<Station> = withContext(Dispatchers.IO) {
-        val favs = favorites(ctx)
-        if (favs.isEmpty()) return@withContext emptyList()
+        val all = favorites(ctx)
+        if (all.isEmpty()) return@withContext emptyList()
+        // The 5 starred stations closest to you; without a location, the first 5 in your order.
+        val me = Here.get(ctx)
+        nearMe = me != null
+        val favs = if (me == null) all.take(SHOW) else all.sortedBy { f ->
+            if (f.lat.isNaN()) Float.MAX_VALUE else FloatArray(1).also { android.location.Location.distanceBetween(me.latitude, me.longitude, f.lat, f.lon, it) }[0]
+        }.take(SHOW)
         val live = HashMap<String, JSONObject>()
         stations("station_status").forEach { live[it.optString("station_id")] = it }
         favs.mapNotNull { f ->
@@ -114,7 +122,7 @@ class BikesTileService : TileService() {
         val col = Column.Builder().setWidth(expand()).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         // Header: column labels line up with the counts below. ⚡ = e-bikes, 🚲 = classic bikes.
         col.addContent(Row.Builder().setWidth(expand())
-            .addContent(Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START).setModifiers(toPicker).addContent(text("Favorites ›", 12f, SOFT)).build())
+            .addContent(Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START).setModifiers(toPicker).addContent(text(if (nearMe) "Nearest ›" else "Favorites ›", 12f, SOFT)).build())
             .addContent(cell(text("⚡", 12f, ACCENT), 26f))
             .addContent(cell(text("🚲", 12f, SOFT), 26f)).build())
         col.addContent(Spacer.Builder().setHeight(dp(4f)).build())

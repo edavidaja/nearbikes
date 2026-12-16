@@ -10,8 +10,16 @@ android {
         applicationId = "com.nearbikes.tile"
         minSdk = 30
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
+    }
+    // One fixed debug key, so each build installs over the last one and keeps your favorites.
+    // It is a debug key on purpose: it only matters to watches with debugging turned on.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("nearbikes-debug.keystore")
+            storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

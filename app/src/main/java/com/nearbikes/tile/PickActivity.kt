@@ -21,12 +21,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.wear.tiles.TileService
 import java.util.concurrent.Executors
 
 /**
- * Pick up to 5 favorite stations. Search by name across every station, or browse the
+ * Pick favorite stations (as many as you like; the tile shows the 5 nearest). Search by name across every station, or browse the
  * ones nearest to you. Tap a station to star or unstar it. Starred ones come first,
  * in the order you starred them, which is the order the tile shows.
  */
@@ -68,13 +67,13 @@ class PickActivity : Activity() {
         if (perms.any { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) requestPermissions(perms, 1) else locate()
     }
 
-    override fun onRequestPermissionsResult(code: Int, perms: Array<String>, res: IntArray) = locate()
+    override fun onRequestPermissionsResult(code: Int, perms: Array<String>, res: IntArray) { if (code == 1) locate(); draw() }
 
     private fun loadStations() = io.execute {
         try {
             val st = Feed.stations("station_information").map { o ->
                 val name = o.optString("name")
-                St(Fav(o.optString("station_id"), Feed.short(name)), name, o.optDouble("lat"), o.optDouble("lon"))
+                St(Fav(o.optString("station_id"), Feed.short(name), o.optDouble("lat"), o.optDouble("lon")), name, o.optDouble("lat"), o.optDouble("lon"))
             }.sortedBy { it.fav.name.lowercase() }
             main.post { all = st; status = ""; applyDistances(); draw() }
         } catch (e: Exception) {
@@ -107,7 +106,7 @@ class PickActivity : Activity() {
 
     private fun useFix(l: Location) {
         if (here != null && l.accuracy > here!!.accuracy && l.time <= here!!.time) return
-        here = l; applyDistances(); draw()
+        here = l; Here.save(this, l); applyDistances(); draw()
     }
 
     private fun applyDistances() {
@@ -124,7 +123,11 @@ class PickActivity : Activity() {
     private fun draw() {
         rows.removeAllViews()
         if (status.isNotEmpty()) { rows.addView(label(status, 14f, Color.WHITE, center = true)); return }
-        rows.addView(heading("Favorites (${favs.size}/${Favorites.MAX})"))
+        rows.addView(heading("Favorites (${favs.size})"))
+        if (needsBackground()) rows.addView(label("Tile shows the 5 nearest only with location allowed all the time. Tap to allow.", 13f, 0xFFFFB59A.toInt(), center = true).apply {
+            setPadding(0, px(4), 0, px(8))
+            setOnClickListener { requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2) }
+        })
         if (favs.isEmpty()) rows.addView(label("Tap ☆ stations below to add", 13f, 0xFF8F807C.toInt(), center = true))
         favs.forEach { f -> rows.addView(rowFor(f, all.firstOrNull { it.fav.id == f.id }?.metres)) }
 
@@ -155,13 +158,18 @@ class PickActivity : Activity() {
 
     private fun toggle(f: Fav) {
         if (!favs.removeAll { it.id == f.id }) {
-            if (favs.size >= Favorites.MAX) { Toast.makeText(this, "Unstar one first (max ${Favorites.MAX})", Toast.LENGTH_SHORT).show(); return }
             favs += f
         }
         Favorites.save(this, favs)
         TileService.getUpdater(this).requestUpdate(BikesTileService::class.java)
         draw()
     }
+
+    private fun needsBackground() =
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
+        checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
+
+    override fun onResume() { super.onResume(); if (::rows.isInitialized) { TileService.getUpdater(this).requestUpdate(BikesTileService::class.java); draw() } }
 
     private fun heading(s: String) = label(s, 13f, 0xFFDCCFCC.toInt(), center = true).apply { setPadding(0, px(12), 0, px(4)) }
 
