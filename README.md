@@ -2,7 +2,7 @@
 
 A Wear OS tile that shows live Capital Bikeshare e-bike (⚡) and classic bike (🚲) counts at up to 5 favorite stations. Data comes from the public [GBFS feed](https://gbfs.lyft.com/gbfs/2.3/dca-cabi/en/gbfs.json). It refreshes about every 10 minutes; tap the tile to refresh now.
 
-Favorites are picked on the watch and stored only there: open the **Nearbikes** app, then search by name or browse the stations nearest you, and tap stations to star them. Star as many as you like: the tile shows the 6 closest to you (allow location "all the time" for that), or the first 6 you starred when it has no location. Tap **Favorites ›** on the tile to change them.
+Favorites are picked on the watch and stored only there: open the **Nearbikes** app, then search by name or browse the stations nearest you, and tap stations to star them. Star as many as you like: the tile shows the 4 closest to you (allow location "all the time" for that), or the first 4 you starred when it has no location. Tap **Favorites ›** on the tile to change them.
 
 ## Build
 

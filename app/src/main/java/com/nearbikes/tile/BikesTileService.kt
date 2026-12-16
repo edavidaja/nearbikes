@@ -30,13 +30,14 @@ import org.json.JSONObject
 
 // Favorites are picked on the watch (PickActivity) and kept only on the watch, never in this code.
 private const val REFRESH_MS = 10 * 60_000L
-private const val RES_VERSION = "1"
+private const val RES_VERSION = "2"
 
 private const val INK = 0xFFFFFFFF.toInt()
 private const val SOFT = 0xFFDCCFCC.toInt()
 private const val ACCENT = 0xFFFFB59A.toInt()   // brick accent, dark-mode tone
 private const val TRACK = 0xFF6E5A55.toInt()
-private const val SHOW = 6   // rows on the tile
+private const val SHOW = 4   // chips on the tile
+private const val CHIP = 0xFF2B2624.toInt()   // warm dark surface, like the system tiles
 
 data class Fav(val id: String, val name: String, val lat: Double = Double.NaN, val lon: Double = Double.NaN)
 data class Station(val name: String, val e: Int, val c: Int, val open: Boolean)
@@ -57,7 +58,12 @@ class BikesTileService : TileService() {
 
     override fun onTileResourcesRequest(req: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
         SuspendToFutureAdapter.launchFuture {
-            ResourceBuilders.Resources.Builder().setVersion(RES_VERSION).build()
+            fun res(id: Int) = ResourceBuilders.ImageResource.Builder().setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder().setResourceId(id).build()).build()
+            ResourceBuilders.Resources.Builder().setVersion(RES_VERSION)
+                .addIdToImageMapping("bolt", res(R.drawable.ic_bolt))
+                .addIdToImageMapping("bike", res(R.drawable.ic_bike_line))
+                .build()
         }
 
     // ---------- data ----------
@@ -96,54 +102,65 @@ class BikesTileService : TileService() {
                 .setWeight(if (bold) LayoutElementBuilders.FONT_WEIGHT_BOLD else LayoutElementBuilders.FONT_WEIGHT_MEDIUM).build())
             .build()
 
-    private fun cell(child: LayoutElement, w: Float) =
-        Box.Builder().setWidth(dp(w)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_END).addContent(child).build()
+    // ---------- chips, in the style of Google's own tiles ----------
 
-    private fun row(s: Station): LayoutElement {
-        val name = Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
-            .addContent(text(s.name, 15f, INK)).build()
-        val r = Row.Builder().setWidth(expand()).setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER).addContent(name)
-        if (!s.open) r.addContent(cell(text("Closed", 13f, SOFT), 60f))
-        else r.addContent(cell(text(s.e.toString(), 17f, if (s.e > 0) ACCENT else TRACK, true), 30f))
-              .addContent(cell(text(s.c.toString(), 17f, if (s.c > 0) INK else TRACK, true), 30f))
-        return r.build()
+    private fun icon(id: String, size: Float, color: Int) =
+        LayoutElementBuilders.Image.Builder().setResourceId(id).setWidth(dp(size)).setHeight(dp(size))
+            .setColorFilter(LayoutElementBuilders.ColorFilter.Builder().setTint(argb(color)).build()).build()
+
+    private fun gap(w: Float) = Spacer.Builder().setWidth(dp(w)).build()
+
+    /** One station: a rounded pill with the name, then ⚡ e-bikes and 🚲 classic bikes. */
+    private fun chip(s: Station, width: Float, height: Float): LayoutElement {
+        val r = Row.Builder().setWidth(expand()).setHeight(expand()).setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+                .addContent(text(s.name, 14f, INK)).build())
+        if (!s.open) r.addContent(text("Closed", 13f, SOFT))
+        else r.addContent(icon("bolt", 13f, if (s.e > 0) ACCENT else TRACK)).addContent(gap(2f))
+              .addContent(text(s.e.toString(), 16f, if (s.e > 0) ACCENT else TRACK, true)).addContent(gap(8f))
+              .addContent(icon("bike", 15f, if (s.c > 0) INK else TRACK)).addContent(gap(3f))
+              .addContent(text(s.c.toString(), 16f, if (s.c > 0) INK else TRACK, true))
+        return Box.Builder().setWidth(dp(width)).setHeight(dp(height))
+            .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(CHIP))
+                    .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(height / 2)).build()).build())
+                .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(height * 0.42f)).setEnd(dp(height * 0.38f)).build())
+                .build())
+            .addContent(r.build()).build()
     }
 
     private fun layout(list: List<Station>?, now: Long, screenDp: Int): LayoutElement {
+        val W = (if (screenDp > 0) screenDp else 200).toFloat()
         val noFavs = Favorites.load(applicationContext).isEmpty()
         val pick = ActionBuilders.LaunchAction.Builder().setAndroidActivity(
                 ActionBuilders.AndroidActivity.Builder().setPackageName(packageName).setClassName(PickActivity::class.java.name).build()).build()
-        val onTap = if (noFavs) pick else ActionBuilders.LoadAction.Builder().build()
-        // Tapping the "Favorites" label opens the picker; tapping anywhere else refreshes.
-        val toPicker = ModifiersBuilders.Modifiers.Builder().setClickable(
-            ModifiersBuilders.Clickable.Builder().setId("pick").setOnClick(pick).build()).build()
-        val refresh = ModifiersBuilders.Modifiers.Builder().setClickable(
-            ModifiersBuilders.Clickable.Builder().setId("tap").setOnClick(onTap).build()).build()
-        val col = Column.Builder().setWidth(expand()).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-        // Header: column labels line up with the counts below. ⚡ = e-bikes, 🚲 = classic bikes.
-        col.addContent(Row.Builder().setWidth(expand())
-            .addContent(Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START).setModifiers(toPicker).addContent(text(if (nearMe) "Nearest ›" else "Favorites ›", 13f, SOFT)).build())
-            .addContent(cell(text("⚡", 14f, ACCENT), 30f))
-            .addContent(cell(text("🚲", 14f, SOFT), 30f)).build())
-        col.addContent(Spacer.Builder().setHeight(dp(4f)).build())
-        if (noFavs) {
-            col.addContent(text("No favorites yet", 15f, INK, true)).addContent(text("Tap to pick stations", 12f, SOFT))
-        } else if (list.isNullOrEmpty()) {
-            col.addContent(text("No data now", 15f, INK, true)).addContent(text("Tap to try again", 12f, SOFT))
+        fun tap(id: String, a: ActionBuilders.Action) = ModifiersBuilders.Modifiers.Builder().setClickable(
+            ModifiersBuilders.Clickable.Builder().setId(id).setOnClick(a).build()).build()
+        // Title opens the picker; tapping anywhere else refreshes.
+        val title = Box.Builder().setModifiers(tap("pick", pick)).setHeight(dp(W * 0.1f))
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .addContent(text(if (nearMe) "Nearest" else "Favorites", 14f, ACCENT, true)).build()
+        val col = Column.Builder().setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER).addContent(title)
+        if (noFavs || list.isNullOrEmpty()) {
+            col.addContent(Spacer.Builder().setHeight(dp(W * 0.04f)).build())
+                .addContent(text(if (noFavs) "No favorites yet" else "No data now", 16f, INK, true))
+                .addContent(text(if (noFavs) "Tap Favorites to pick" else "Tap to try again", 13f, SOFT))
         } else {
+            // Chips sized to the round screen: the ones near the top and bottom edge are narrower.
+            val h = W * 0.165f; val g = W * 0.02f; val t = W * 0.1f
+            val n = list.size
+            val top = (W - (t + g + n * h + (n - 1) * g)) / 2
+            val r = W / 2 - 3
             list.forEachIndexed { i, s ->
-                if (i > 0) col.addContent(Spacer.Builder().setHeight(dp(5f)).build())
-                col.addContent(row(s))
+                val y0 = top + t + g + i * (h + g); val y1 = y0 + h
+                val d = maxOf(kotlin.math.abs(y0 - W / 2), kotlin.math.abs(y1 - W / 2))
+                val w = minOf(W * 0.86f, 2 * kotlin.math.sqrt(maxOf(0f, r * r - d * d)) + h * 0.55f)
+                col.addContent(Spacer.Builder().setHeight(dp(g)).build()).addContent(chip(s, w, h))
             }
         }
-        val inset = (if (screenDp > 0) screenDp else 200) * 0.13f
-        // Inset so the corners of a round screen don't clip the rows.
-        return Box.Builder().setWidth(expand()).setHeight(expand()).setModifiers(refresh)
+        return Box.Builder().setWidth(expand()).setHeight(expand()).setModifiers(tap("refresh", ActionBuilders.LoadAction.Builder().build()))
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .addContent(Box.Builder().setWidth(expand()).setHeight(wrap())
-                .setModifiers(ModifiersBuilders.Modifiers.Builder().setPadding(
-                    ModifiersBuilders.Padding.Builder().setStart(dp(inset)).setEnd(dp(inset)).build()).build())
-                .addContent(col.build()).build())
-            .build()
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .addContent(col.build()).build()
     }
 }
