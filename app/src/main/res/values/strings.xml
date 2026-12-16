@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Nearbikes</string>
     <string name="tile_label">Favorite stations</string>
+    <string name="complication_label">E-bikes nearby</string>
 </resources>

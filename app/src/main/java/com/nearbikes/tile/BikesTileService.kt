@@ -26,21 +26,19 @@ import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 // Favorites are picked on the watch (PickActivity) and kept only on the watch, never in this code.
 private const val REFRESH_MS = 10 * 60_000L
 private const val RES_VERSION = "2"
 
-private const val INK = 0xFFFFFFFF.toInt()
-private const val SOFT = 0xFFDCCFCC.toInt()
-private const val ACCENT = 0xFFFFB59A.toInt()   // brick accent, dark-mode tone
-private const val TRACK = 0xFF6E5A55.toInt()
+internal const val INK = 0xFFFFFFFF.toInt()
+internal const val SOFT = 0xFFDCCFCC.toInt()
+internal const val ACCENT = 0xFFFFB59A.toInt()   // brick accent, dark-mode tone
+internal const val TRACK = 0xFF6E5A55.toInt()
 private const val SHOW = 4   // chips on the tile
-private const val CHIP = 0xFF2B2624.toInt()   // warm dark surface, like the system tiles
+internal const val CHIP = 0xFF2B2624.toInt()   // warm dark surface, like the system tiles
 
 data class Fav(val id: String, val name: String, val lat: Double = Double.NaN, val lon: Double = Double.NaN)
-data class Station(val name: String, val e: Int, val c: Int, val open: Boolean)
 
 class BikesTileService : TileService() {
     @Volatile private var nearMe = false
@@ -69,29 +67,12 @@ class BikesTileService : TileService() {
     // ---------- data ----------
 
     private suspend fun load(ctx: Context): List<Station> = withContext(Dispatchers.IO) {
-        val all = favorites(ctx)
-        if (all.isEmpty()) return@withContext emptyList()
         // The starred stations closest to you; without a location, the first ones in your order.
         val me = Here.get(ctx)
         nearMe = me != null
-        val favs = if (me == null) all.take(SHOW) else all.sortedBy { f ->
-            if (f.lat.isNaN()) Float.MAX_VALUE else FloatArray(1).also { android.location.Location.distanceBetween(me.latitude, me.longitude, f.lat, f.lon, it) }[0]
-        }.take(SHOW)
-        val live = HashMap<String, JSONObject>()
-        stations("station_status").forEach { live[it.optString("station_id")] = it }
-        favs.mapNotNull { f ->
-            val v = live[f.id] ?: return@mapNotNull null
-            val open = v.optInt("is_renting", 1) != 0
-            val e = if (open) v.optInt("num_ebikes_available", 0) else 0
-            val all = if (open) v.optInt("num_bikes_available", 0) else 0
-            Station(f.name, e, maxOf(0, all - e), open)
-        }
+        Live.favorites(ctx, me).take(SHOW)
     }
 
-    /** Starred stations, in the order they were starred. */
-    private fun favorites(ctx: Context): List<Fav> = Favorites.load(ctx)
-
-    private fun stations(file: String) = Feed.stations(file)
 
     // ---------- layout ----------
 
@@ -120,8 +101,13 @@ class BikesTileService : TileService() {
               .addContent(text(s.e.toString(), 16f, if (s.e > 0) ACCENT else TRACK, true)).addContent(gap(8f))
               .addContent(icon("bike", 15f, if (s.c > 0) INK else TRACK)).addContent(gap(3f))
               .addContent(text(s.c.toString(), 16f, if (s.c > 0) INK else TRACK, true))
+        val open = ActionBuilders.LaunchAction.Builder().setAndroidActivity(
+            ActionBuilders.AndroidActivity.Builder().setPackageName(packageName).setClassName(DetailActivity::class.java.name)
+                .addKeyToExtraMapping(DetailActivity.EXTRA_ID, ActionBuilders.AndroidStringExtra.Builder().setValue(s.id).build())
+                .build()).build()
         return Box.Builder().setWidth(dp(width)).setHeight(dp(height))
             .setModifiers(ModifiersBuilders.Modifiers.Builder()
+                .setClickable(ModifiersBuilders.Clickable.Builder().setId("st:" + s.id).setOnClick(open).build())
                 .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(CHIP))
                     .setCorner(ModifiersBuilders.Corner.Builder().setRadius(dp(height / 2)).build()).build())
                 .setPadding(ModifiersBuilders.Padding.Builder().setStart(dp(height * 0.42f)).setEnd(dp(height * 0.38f)).build())

@@ -13,3 +13,9 @@ Every push to main builds a debug APK with GitHub Actions and publishes it as th
 1. On the watch: Settings › System › About › Versions, tap *Build number* 7 times. Then Settings › Developer options: turn on *ADB debugging* and *Wireless debugging*.
 2. Download `nearbikes-watch.apk` from the latest release and sideload it with `adb connect <ip:port>` then `adb install nearbikes-watch.apk`, or from your phone with a sideloading app such as Wear Installer 2.
 3. Long-press the watch face's tiles area (swipe left from the face, then press and hold a tile) and add **Favorite stations**.
+
+## Station details and complication
+
+Tap a station on the tile to see its counts, open docks and an estimated walk (straight-line distance × 1.3 at 80 m/min). **Walk there** hands off to Google Maps. When the station has no e-bikes, the screen lists the closest other stations that do.
+
+The **E-bikes nearby** complication shows e-bikes at your nearest favorite station that has any, plus the walk in minutes. Add it from your watch face's edit screen.

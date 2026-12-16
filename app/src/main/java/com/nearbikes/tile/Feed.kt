@@ -64,3 +64,55 @@ object Here {
     fun save(ctx: Context, l: Location) = ctx.getSharedPreferences("here", Context.MODE_PRIVATE).edit()
         .putFloat("lat", l.latitude.toFloat()).putFloat("lon", l.longitude.toFloat()).putLong("at", l.time).apply()
 }
+
+/** A station with live counts and, when we know where you are, how far it is. */
+data class Station(
+    val id: String, val name: String, val lat: Double, val lon: Double,
+    val e: Int, val c: Int, val docks: Int, val open: Boolean, val metres: Float? = null,
+) {
+    /** Walking minutes: straight line × 1.3 for the street grid, at 80 m a minute. */
+    val walkMin: Int? get() = metres?.let { maxOf(1, Math.ceil(it * 1.3 / 80.0).toInt()) }
+}
+
+object Live {
+    fun metres(me: Location?, lat: Double, lon: Double): Float? {
+        if (me == null || lat.isNaN()) return null
+        val r = FloatArray(1); Location.distanceBetween(me.latitude, me.longitude, lat, lon, r); return r[0]
+    }
+
+    private fun status(): Map<String, JSONObject> = Feed.stations("station_status").associateBy { it.optString("station_id") }
+
+    private fun station(id: String, name: String, lat: Double, lon: Double, v: JSONObject, me: Location?): Station {
+        val open = v.optInt("is_renting", 1) != 0
+        val e = if (open) v.optInt("num_ebikes_available", 0) else 0
+        val all = if (open) v.optInt("num_bikes_available", 0) else 0
+        return Station(id, name, lat, lon, e, maxOf(0, all - e), v.optInt("num_docks_available", 0), open, metres(me, lat, lon))
+    }
+
+    /** Your favorites with live counts, nearest first when there's a location, else in your order. */
+    fun favorites(ctx: Context, me: Location?): List<Station> {
+        val favs = Favorites.load(ctx)
+        if (favs.isEmpty()) return emptyList()
+        val live = status()
+        val list = favs.mapNotNull { f -> live[f.id]?.let { station(f.id, f.name, f.lat, f.lon, it, me) } }
+        return if (me == null) list else list.sortedBy { it.metres ?: Float.MAX_VALUE }
+    }
+
+    /** One station by id, plus the closest other open stations that have e-bikes. */
+    fun detail(id: String, me: Location?, alternates: Int = 4): Pair<Station?, List<Station>> {
+        val info = Feed.stations("station_information")
+        val live = status()
+        val all = info.mapNotNull { o ->
+            val sid = o.optString("station_id")
+            live[sid]?.let { station(sid, Feed.short(o.optString("name")), o.optDouble("lat"), o.optDouble("lon"), it, me) }
+        }
+        val s = all.firstOrNull { it.id == id } ?: return null to emptyList()
+        // "Nearby" means near the station you were heading to, or near you if we know where you are.
+        val from = me ?: Location("station").apply { latitude = s.lat; longitude = s.lon }
+        val near = all.filter { it.id != id && it.open && it.e > 0 }
+            .map { it to metres(from, it.lat, it.lon)!! }
+            .filter { it.second < 2000 }
+            .sortedBy { it.second }.take(alternates).map { it.first }
+        return s to near
+    }
+}

@@ -162,6 +162,7 @@ class PickActivity : Activity() {
         }
         Favorites.save(this, favs)
         TileService.getUpdater(this).requestUpdate(BikesTileService::class.java)
+        BikesComplicationService.requestUpdate(this)
         draw()
     }
 
