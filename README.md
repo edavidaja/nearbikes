@@ -6,10 +6,10 @@ Favorites are picked on the watch and stored only there: open the **Nearbikes** 
 
 ## Build
 
-Every push builds a debug APK with GitHub Actions (see the run's *Artifacts*). Locally: `gradle :app:assembleDebug` with the Android SDK installed.
+Every push to main builds a debug APK with GitHub Actions and publishes it as the [latest release](../../releases/latest). Locally: `gradle :app:assembleDebug` with the Android SDK installed.
 
 ## Install on a watch
 
 1. On the watch: Settings › System › About › Versions, tap *Build number* 7 times. Then Settings › Developer options: turn on *ADB debugging* and *Wireless debugging*.
-2. Sideload `app-debug.apk` with `adb connect <ip:port>` then `adb install app-debug.apk`, or from your phone with a sideloading app such as Wear Installer 2.
+2. Download `nearbikes-watch.apk` from the latest release and sideload it with `adb connect <ip:port>` then `adb install nearbikes-watch.apk`, or from your phone with a sideloading app such as Wear Installer 2.
 3. Long-press the watch face's tiles area (swipe left from the face, then press and hold a tile) and add **Favorite stations**.
