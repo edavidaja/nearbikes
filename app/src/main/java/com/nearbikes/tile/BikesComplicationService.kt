@@ -4,9 +4,11 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.LongTextComplicationData
+import androidx.wear.watchface.complications.data.MonochromaticImage
 import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
@@ -45,13 +47,18 @@ class BikesComplicationService : SuspendingComplicationDataSourceService() {
     private fun t(s: String) = PlainComplicationText.Builder(s).build()
 
     private fun build(type: ComplicationType, s: Station?, tap: PendingIntent?): ComplicationData? {
-        val counts = when { s == null -> "–"; !s.open -> "Closed"; else -> "⚡${s.e} 🚲${s.c}" }
+        // Emoji sit high and large next to digits, so the bolt is a real icon the watch face places
+        // like its own (globe, sun). Text: e-bikes · classic bikes.
+        val bolt = MonochromaticImage.Builder(Icon.createWithResource(this, R.drawable.ic_bolt)).build()
+        val counts = when { s == null -> "–"; !s.open -> "Closed"; else -> "${s.e} · ${s.c}" }
         val walk = s?.walkMin?.takeIf { it <= 45 }
         val says = if (s == null) "No favorite stations" else "${s.name}: ${s.e} e-bikes, ${s.c} classic bikes" + (walk?.let { ", $it minute walk" } ?: "")
         return when (type) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(t(counts), t(says))
+                .setMonochromaticImage(bolt)
                 .setTapAction(tap).build()
             ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(t(if (s == null) "Pick favorites" else "$counts · ${s.name}"), t(says))
+                .setMonochromaticImage(bolt)
                 .apply { walk?.let { setTitle(t("$it min walk")) } }
                 .setTapAction(tap).build()
             else -> null
