@@ -25,7 +25,7 @@ import androidx.wear.tiles.TileService
 import java.util.concurrent.Executors
 
 /**
- * Pick favorite stations (as many as you like; the tile shows the 5 nearest). Search by name across every station, or browse the
+ * Pick favorite stations (as many as you like; the tile shows the 6 nearest). Search by name across every station, or browse the
  * ones nearest to you. Tap a station to star or unstar it. Starred ones come first,
  * in the order you starred them, which is the order the tile shows.
  */
@@ -124,7 +124,7 @@ class PickActivity : Activity() {
         rows.removeAllViews()
         if (status.isNotEmpty()) { rows.addView(label(status, 14f, Color.WHITE, center = true)); return }
         rows.addView(heading("Favorites (${favs.size})"))
-        if (needsBackground()) rows.addView(label("Tile shows the 5 nearest only with location allowed all the time. Tap to allow.", 13f, 0xFFFFB59A.toInt(), center = true).apply {
+        if (needsBackground()) rows.addView(label("Tile shows the 6 nearest only with location allowed all the time. Tap to allow.", 13f, 0xFFFFB59A.toInt(), center = true).apply {
             setPadding(0, px(4), 0, px(8))
             setOnClickListener { requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2) }
         })

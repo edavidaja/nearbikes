@@ -36,7 +36,7 @@ private const val INK = 0xFFFFFFFF.toInt()
 private const val SOFT = 0xFFDCCFCC.toInt()
 private const val ACCENT = 0xFFFFB59A.toInt()   // brick accent, dark-mode tone
 private const val TRACK = 0xFF6E5A55.toInt()
-private const val SHOW = 5   // rows on the tile
+private const val SHOW = 6   // rows on the tile
 
 data class Fav(val id: String, val name: String, val lat: Double = Double.NaN, val lon: Double = Double.NaN)
 data class Station(val name: String, val e: Int, val c: Int, val open: Boolean)
@@ -51,7 +51,7 @@ class BikesTileService : TileService() {
             TileBuilders.Tile.Builder()
                 .setResourcesVersion(RES_VERSION)
                 .setFreshnessIntervalMillis(REFRESH_MS)
-                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(stations, now)))
+                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(layout(stations, now, req.deviceConfiguration.screenWidthDp)))
                 .build()
         }
 
@@ -65,7 +65,7 @@ class BikesTileService : TileService() {
     private suspend fun load(ctx: Context): List<Station> = withContext(Dispatchers.IO) {
         val all = favorites(ctx)
         if (all.isEmpty()) return@withContext emptyList()
-        // The 5 starred stations closest to you; without a location, the first 5 in your order.
+        // The starred stations closest to you; without a location, the first ones in your order.
         val me = Here.get(ctx)
         nearMe = me != null
         val favs = if (me == null) all.take(SHOW) else all.sortedBy { f ->
@@ -101,15 +101,15 @@ class BikesTileService : TileService() {
 
     private fun row(s: Station): LayoutElement {
         val name = Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
-            .addContent(text(s.name, 13f, INK)).build()
+            .addContent(text(s.name, 15f, INK)).build()
         val r = Row.Builder().setWidth(expand()).setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER).addContent(name)
-        if (!s.open) r.addContent(cell(text("Closed", 12f, SOFT), 52f))
-        else r.addContent(cell(text(s.e.toString(), 15f, if (s.e > 0) ACCENT else TRACK, true), 26f))
-              .addContent(cell(text(s.c.toString(), 15f, if (s.c > 0) INK else TRACK, true), 26f))
+        if (!s.open) r.addContent(cell(text("Closed", 13f, SOFT), 60f))
+        else r.addContent(cell(text(s.e.toString(), 17f, if (s.e > 0) ACCENT else TRACK, true), 30f))
+              .addContent(cell(text(s.c.toString(), 17f, if (s.c > 0) INK else TRACK, true), 30f))
         return r.build()
     }
 
-    private fun layout(list: List<Station>?, now: Long): LayoutElement {
+    private fun layout(list: List<Station>?, now: Long, screenDp: Int): LayoutElement {
         val noFavs = Favorites.load(applicationContext).isEmpty()
         val pick = ActionBuilders.LaunchAction.Builder().setAndroidActivity(
                 ActionBuilders.AndroidActivity.Builder().setPackageName(packageName).setClassName(PickActivity::class.java.name).build()).build()
@@ -122,9 +122,9 @@ class BikesTileService : TileService() {
         val col = Column.Builder().setWidth(expand()).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
         // Header: column labels line up with the counts below. ⚡ = e-bikes, 🚲 = classic bikes.
         col.addContent(Row.Builder().setWidth(expand())
-            .addContent(Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START).setModifiers(toPicker).addContent(text(if (nearMe) "Nearest ›" else "Favorites ›", 12f, SOFT)).build())
-            .addContent(cell(text("⚡", 12f, ACCENT), 26f))
-            .addContent(cell(text("🚲", 12f, SOFT), 26f)).build())
+            .addContent(Box.Builder().setWidth(weight(1f)).setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START).setModifiers(toPicker).addContent(text(if (nearMe) "Nearest ›" else "Favorites ›", 13f, SOFT)).build())
+            .addContent(cell(text("⚡", 14f, ACCENT), 30f))
+            .addContent(cell(text("🚲", 14f, SOFT), 30f)).build())
         col.addContent(Spacer.Builder().setHeight(dp(4f)).build())
         if (noFavs) {
             col.addContent(text("No favorites yet", 15f, INK, true)).addContent(text("Tap to pick stations", 12f, SOFT))
@@ -132,16 +132,17 @@ class BikesTileService : TileService() {
             col.addContent(text("No data now", 15f, INK, true)).addContent(text("Tap to try again", 12f, SOFT))
         } else {
             list.forEachIndexed { i, s ->
-                if (i > 0) col.addContent(Spacer.Builder().setHeight(dp(3f)).build())
+                if (i > 0) col.addContent(Spacer.Builder().setHeight(dp(5f)).build())
                 col.addContent(row(s))
             }
         }
+        val inset = (if (screenDp > 0) screenDp else 200) * 0.13f
         // Inset so the corners of a round screen don't clip the rows.
         return Box.Builder().setWidth(expand()).setHeight(expand()).setModifiers(refresh)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .addContent(Box.Builder().setWidth(expand()).setHeight(wrap())
                 .setModifiers(ModifiersBuilders.Modifiers.Builder().setPadding(
-                    ModifiersBuilders.Padding.Builder().setStart(dp(30f)).setEnd(dp(30f)).build()).build())
+                    ModifiersBuilders.Padding.Builder().setStart(dp(inset)).setEnd(dp(inset)).build()).build())
                 .addContent(col.build()).build())
             .build()
     }
