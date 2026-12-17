@@ -45,21 +45,50 @@ object Favorites {
 
 /** Where you are, for the tile. Needs location "allowed all the time", since tiles run in the background. */
 object Here {
-    private const val MAX_AGE = 30 * 60_000L
+    private const val STALE = 10 * 60_000L
 
+    /** The newest known location, however old: if you haven't moved, an old fix is still right. */
     fun get(ctx: Context): Location? {
         val prefs = ctx.getSharedPreferences("here", Context.MODE_PRIVATE)
-        val fresh = mutableListOf<Location>()
-        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) try {
+        val known = mutableListOf<Location>()
+        if (granted(ctx)) try {
             val lm = ctx.getSystemService(LocationManager::class.java)
-            lm.getProviders(true).mapNotNullTo(fresh) { lm.getLastKnownLocation(it) }
+            lm.getProviders(true).mapNotNullTo(known) { lm.getLastKnownLocation(it) }
         } catch (e: SecurityException) { }
-        // Also the last fix the picker saw, in case the system has nothing cached.
-        if (prefs.contains("lat")) fresh += Location("saved").apply {
+        if (prefs.contains("lat")) known += Location("saved").apply {
             latitude = prefs.getFloat("lat", 0f).toDouble(); longitude = prefs.getFloat("lon", 0f).toDouble(); time = prefs.getLong("at", 0)
         }
-        return fresh.filter { System.currentTimeMillis() - it.time < MAX_AGE }.maxByOrNull { it.time }
+        return known.maxByOrNull { it.time }
     }
+
+    /** Like get(), but asks for a fresh fix (up to 15 s) when the newest one is over 10 minutes old. */
+    suspend fun current(ctx: Context): Location? {
+        val last = get(ctx)
+        if (last != null && System.currentTimeMillis() - last.time < STALE) return last
+        val fresh = kotlinx.coroutines.withTimeoutOrNull(15_000) { fix(ctx) }
+        fresh?.let { save(ctx, it) }
+        return fresh ?: last
+    }
+
+    private suspend fun fix(ctx: Context): Location? = kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        if (!granted(ctx)) { cont.resume(null) {}; return@suspendCancellableCoroutine }
+        try {
+            val lm = ctx.getSystemService(LocationManager::class.java)
+            val p = when {
+                android.os.Build.VERSION.SDK_INT >= 31 && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                else -> null
+            }
+            if (p == null) { cont.resume(null) {}; return@suspendCancellableCoroutine }
+            val cancel = android.os.CancellationSignal()
+            cont.invokeOnCancellation { cancel.cancel() }
+            lm.getCurrentLocation(p, cancel, ctx.mainExecutor) { if (cont.isActive) cont.resume(it) {} }
+        } catch (e: SecurityException) { if (cont.isActive) cont.resume(null) {} }
+    }
+
+    private fun granted(ctx: Context) =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun save(ctx: Context, l: Location) = ctx.getSharedPreferences("here", Context.MODE_PRIVATE).edit()
         .putFloat("lat", l.latitude.toFloat()).putFloat("lon", l.longitude.toFloat()).putLong("at", l.time).apply()

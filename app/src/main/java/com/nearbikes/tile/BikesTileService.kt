@@ -68,7 +68,7 @@ class BikesTileService : TileService() {
 
     private suspend fun load(ctx: Context): List<Station> = withContext(Dispatchers.IO) {
         // The starred stations closest to you; without a location, the first ones in your order.
-        val me = Here.get(ctx)
+        val me = Here.current(ctx)
         nearMe = me != null
         Live.favorites(ctx, me).take(SHOW)
     }

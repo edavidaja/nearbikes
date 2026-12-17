@@ -29,7 +29,8 @@ class BikesComplicationService : SuspendingComplicationDataSourceService() {
     }
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
-        val list = withContext(Dispatchers.IO) { try { Live.favorites(this@BikesComplicationService, Here.get(this@BikesComplicationService)) } catch (e: Exception) { null } }
+        val me = Here.current(this)
+        val list = withContext(Dispatchers.IO) { try { Live.favorites(this@BikesComplicationService, me) } catch (e: Exception) { null } }
         val pick = list?.firstOrNull()   // nearest favorite (list is sorted by distance when there's a location)
         return build(request.complicationType, pick, tap(pick))
     }
